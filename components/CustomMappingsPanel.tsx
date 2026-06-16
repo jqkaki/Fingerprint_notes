@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import type { JA4Mapping } from "../types/ja4.ts";
 import { Button, Panel, StatusMessage } from "./ui";
 
@@ -12,14 +13,38 @@ interface CustomMappingsPanelProps {
   onLabelChange: (value: string) => void;
   onNotesChange: (value: string) => void;
   onSave: () => void;
+  onExport: () => void;
+  onImport: (file: File) => void;
   onDelete: (mapping: JA4Mapping) => void;
   onClearStatus: () => void;
 }
 
-export function CustomMappingsPanel({ mappings, ja4, label, notes, status, statusTone, onJa4Change, onLabelChange, onNotesChange, onSave, onDelete, onClearStatus }: CustomMappingsPanelProps) {
+export function CustomMappingsPanel({ mappings, ja4, label, notes, status, statusTone, onJa4Change, onLabelChange, onNotesChange, onSave, onExport, onImport, onDelete, onClearStatus }: CustomMappingsPanelProps) {
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
   return (
     <Panel>
-      <h2 className="text-2xl font-black">Custom mappings</h2>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-black">Custom mappings</h2>
+          <p className="mt-2 text-sm text-[var(--muted)]">Backup or restore your local JA4 notes with JSON.</p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Button tone="secondary" onClick={onExport}>Export JSON</Button>
+          <Button tone="secondary" onClick={() => importInputRef.current?.click()}>Import JSON</Button>
+          <input
+            ref={importInputRef}
+            className="sr-only"
+            type="file"
+            accept="application/json,.json"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) onImport(file);
+            }}
+          />
+        </div>
+      </div>
 
       <div className="mt-5 grid gap-3 lg:grid-cols-[1.1fr_0.7fr]">
         <label className="block">

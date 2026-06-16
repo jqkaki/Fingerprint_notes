@@ -1,6 +1,14 @@
 import { useMemo, useState } from "react";
 import { analyzeJa4 } from "../lib/analyze.ts";
-import { buildCustomMapping, customMappingLimit, dedupeCustomMappings, mergeMappings } from "../lib/customMappings.ts";
+import {
+  buildCustomMapping,
+  createCustomMappingsExportJson,
+  customMappingImportMaxBytes,
+  customMappingLimit,
+  dedupeCustomMappings,
+  mergeMappings,
+  parseCustomMappingsImportJson
+} from "../lib/customMappings.ts";
 import { fieldMatchesSearch } from "../lib/search.ts";
 import { useLocalStorageMappings } from "../hooks/useLocalStorageMappings.ts";
 import seedDatabase from "../data/ja4-database.json";
@@ -107,6 +115,74 @@ export function JA4App() {
     setCustomStatusTone(!storageResult.ok || customResult.warning ? "warning" : "success");
   }
 
+  function exportCustomMappings() {
+    if (!customMappings.length) {
+      setCustomStatus("Nothing to export yet.");
+      setCustomStatusTone("warning");
+      return;
+    }
+
+    const json = createCustomMappingsExportJson(customMappings);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `ja4-custom-mappings-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+
+    setCustomStatus(`Exported ${customMappings.length} custom JA4 mapping${customMappings.length === 1 ? "" : "s"}.`);
+    setCustomStatusTone("success");
+  }
+
+  async function importCustomMappings(file: File) {
+    const name = file.name.toLowerCase();
+    if (!name.endsWith(".json")) {
+      setCustomStatus("Import stopped: choose a .json file.");
+      setCustomStatusTone("error");
+      return;
+    }
+
+    if (file.size > customMappingImportMaxBytes) {
+      setCustomStatus("Import stopped: file is too large.");
+      setCustomStatusTone("error");
+      return;
+    }
+
+    let text = "";
+    try {
+      text = await file.text();
+    } catch {
+      setCustomStatus("Import stopped: could not read the file.");
+      setCustomStatusTone("error");
+      return;
+    }
+
+    const importResult = parseCustomMappingsImportJson(text);
+    if (importResult.error) {
+      setCustomStatus(importResult.error);
+      setCustomStatusTone("error");
+      return;
+    }
+
+    const importedKeys = new Set(importResult.mappings.map((mapping) => mapping.ja4.toLowerCase()));
+    const nextCustomMappings = dedupeCustomMappings([
+      ...importResult.mappings,
+      ...customMappings.filter((mapping) => !importedKeys.has(mapping.ja4.toLowerCase()))
+    ]).slice(0, customMappingLimit);
+    const storageResult = persistCustomMappings(nextCustomMappings);
+
+    setCustomMappings(nextCustomMappings);
+    setCustomStatus(
+      storageResult.ok
+        ? `Imported ${importResult.accepted} custom JA4 mapping${importResult.accepted === 1 ? "" : "s"}. ${importResult.warning}`.trim()
+        : `Imported for this session only. ${storageResult.error}`
+    );
+    setCustomStatusTone(storageResult.ok && !importResult.warning ? "success" : "warning");
+  }
+
   function deleteCustomMapping(mapping: JA4Mapping) {
     if (!window.confirm(`Delete custom JA4 ${mapping.ja4}?`)) return;
 
@@ -150,6 +226,8 @@ export function JA4App() {
             onLabelChange={setCustomLabel}
             onNotesChange={setCustomNotes}
             onSave={saveCustomMapping}
+            onExport={exportCustomMappings}
+            onImport={importCustomMappings}
             onDelete={deleteCustomMapping}
             onClearStatus={() => {
               setCustomStatus("");

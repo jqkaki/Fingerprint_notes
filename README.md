@@ -1,8 +1,3 @@
-# JA4 fingerprint notes
-
-A small local web app for looking up JA4 fingerprints.
-
-It uses a local copy of FoxIO JA4 mapping data, plus any custom JA4 notes you add in your own browser.
 
 ## What it does
 
@@ -10,6 +5,7 @@ It uses a local copy of FoxIO JA4 mapping data, plus any custom JA4 notes you ad
 - Show a known mapping if the app has one
 - Decode the basic JA4 shape
 - Let you add and delete your own local JA4 notes
+- Export and import custom JA4 notes as JSON
 - Search the bundled and custom JA4 database
 
 The app runs locally. There is no login, backend, or cloud database.
@@ -60,6 +56,8 @@ ja4-custom-mappings
 ```
 
 They are not written into the project files. If someone else downloads this repo, they will get the bundled FoxIO data, but not your browser's custom notes.
+
+You can export your custom JA4 notes as a JSON backup and import that JSON later. Import only reads the selected local file and validates the JA4 rows before saving them.
 
 ## Important notes
 

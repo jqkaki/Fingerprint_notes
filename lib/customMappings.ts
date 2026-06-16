@@ -4,6 +4,8 @@ import type { JA4Mapping } from "../types/ja4.ts";
 export const customMappingStorageKey = "ja4-custom-mappings";
 export const customMappingSource = "Local custom mapping";
 export const customMappingLimit = 500;
+export const customMappingImportMaxBytes = 256 * 1024;
+export const customMappingExportAppName = "JA4 fingerprint notes";
 
 export interface CustomMappingInput {
   ja4: unknown;
@@ -13,6 +15,14 @@ export interface CustomMappingInput {
 
 export interface CustomMappingResult {
   mapping: JA4Mapping | null;
+  error: string;
+  warning: string;
+}
+
+export interface CustomMappingImportResult {
+  mappings: JA4Mapping[];
+  accepted: number;
+  skipped: number;
   error: string;
   warning: string;
 }
@@ -97,4 +107,66 @@ export function mergeMappings(baseMappings: JA4Mapping[], customMappings: JA4Map
   for (const mapping of baseMappings) byJa4.set(mapping.ja4.toLowerCase(), mapping);
   for (const mapping of customMappings) byJa4.set(mapping.ja4.toLowerCase(), mapping);
   return Array.from(byJa4.values());
+}
+
+function exportRow(mapping: JA4Mapping) {
+  return {
+    ja4: mapping.ja4,
+    label: mapping.label,
+    notes: mapping.notes,
+    imported_at: mapping.imported_at
+  };
+}
+
+function importedRows(value: unknown): unknown[] | null {
+  if (Array.isArray(value)) return value;
+  if (!value || typeof value !== "object") return null;
+  const record = value as { mappings?: unknown };
+  return Array.isArray(record.mappings) ? record.mappings : null;
+}
+
+export function createCustomMappingsExportJson(mappings: JA4Mapping[], now = new Date().toISOString()) {
+  const safeMappings = normalizeStoredCustomMappings(mappings);
+  return `${JSON.stringify({
+    app: customMappingExportAppName,
+    version: 1,
+    exported_at: now,
+    mappings: safeMappings.map(exportRow)
+  }, null, 2)}\n`;
+}
+
+export function parseCustomMappingsImportJson(text: unknown): CustomMappingImportResult {
+  if (typeof text !== "string" || !text.trim()) {
+    return { mappings: [], accepted: 0, skipped: 0, error: "Import stopped: the file is empty.", warning: "" };
+  }
+
+  if (text.length > customMappingImportMaxBytes) {
+    return { mappings: [], accepted: 0, skipped: 0, error: "Import stopped: the file is too large.", warning: "" };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { mappings: [], accepted: 0, skipped: 0, error: "Import stopped: choose a valid JSON file.", warning: "" };
+  }
+
+  const rows = importedRows(parsed);
+  if (!rows) {
+    return { mappings: [], accepted: 0, skipped: 0, error: "Import stopped: JSON must contain a mappings array.", warning: "" };
+  }
+
+  const mappings = normalizeStoredCustomMappings(rows);
+  const skipped = Math.max(rows.length - mappings.length, 0);
+  if (!mappings.length) {
+    return { mappings: [], accepted: 0, skipped, error: "Import stopped: no valid custom JA4 mappings found.", warning: "" };
+  }
+
+  return {
+    mappings,
+    accepted: mappings.length,
+    skipped,
+    error: "",
+    warning: skipped ? `Skipped ${skipped} invalid or duplicate row${skipped === 1 ? "" : "s"}.` : ""
+  };
 }
